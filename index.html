@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexusQuant — Daily NSE/BSE Picks (DSA)</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app-shell"></div>
+
+  <main class="container">
+    <!-- Recommendation Type Dropdown (Explicit Timeframe for Target, SL & DSA Ranking) -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">
+          1. Choose Recommendation Type (Sets Target, Stop Loss & Holding Days)
+          <button class="info-btn" data-guide="horizon">i</button>
+        </div>
+        <span class="badge badge-gold" id="activeHorizonBadge">Short-Term (1M–6M)</span>
+      </div>
+      <div class="horizon-select-wrap">
+        <select id="horizonSelect" class="horizon-select" aria-label="Recommendation Type"></select>
+      </div>
+      <div class="small text-muted" id="horizonDesc" style="margin-top:8px"></div>
+    </section>
+
+    <!-- Global Influence Engine (Foreign stocks & macro driving Indian NSE/BSE stocks) -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">
+          Global Influence Radar (Foreign Drivers → Indian Stocks)
+          <button class="info-btn" data-guide="global">i</button>
+        </div>
+        <button class="btn-ghost xs" id="btnResetDriver" style="display:none">Show All Drivers</button>
+      </div>
+      <div class="grid-3" id="globalDriversGrid"></div>
+    </section>
+
+    <!-- DSA Screener Controls -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">
+          India NSE/BSE DSA Screener (Max-Heap)
+          <button class="info-btn" data-guide="dsa">i</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="badge badge-green" id="dsaPerfBadge">Ready</span>
+          <button class="btn-gold xs" id="btnRefreshIndexLive">Refresh Live NSE</button>
+          <label class="btn-ghost xs" style="cursor:pointer">
+            Import NSE/BSE CSV
+            <input type="file" id="csvUpload" accept=".csv" style="display:none">
+          </label>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <select id="algoSelect" class="select-input"></select>
+        <select id="sortSelect" class="select-input">
+          <option value="score">Sort: Overall DSA Score</option>
+          <option value="growth">Sort: Quarterly Profit Growth</option>
+          <option value="roe">Sort: Return on Equity (ROE)</option>
+          <option value="vol">Sort: Volume Surge</option>
+        </select>
+        <select id="topKSelect" class="select-input">
+          <option value="12">Top 12 Picks</option>
+          <option value="24">Top 24 Picks</option>
+          <option value="50">Top 50 Picks</option>
+        </select>
+      </div>
+
+      <div class="xs text-muted" style="margin-bottom:6px">INDIAN MARKET CAP & INDEX (NSE/BSE ONLY)</div>
+      <div class="pill-row" id="capPills"></div>
+
+      <div class="xs text-muted" style="margin-bottom:6px">SECTOR CATEGORY</div>
+      <div class="pill-row" id="sectorPills"></div>
+    </section>
+
+    <!-- Daily Category Champions (Strictly Indian NSE/BSE) -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Daily India Champions (Click to Deep Analyze)</div>
+        <span class="xs text-muted">Strictly NSE/BSE • Synced to Selected Horizon</span>
+      </div>
+      <div class="grid-4" id="championsGrid"></div>
+    </section>
+
+    <!-- Top Ranked Indian Picks -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title" id="picksHeading">Top Recommended Indian Stocks</div>
+        <span class="xs text-muted" id="picksSub"></span>
+      </div>
+      <div class="grid-3" id="picksGrid"></div>
+    </section>
+  </main>
+
+  <script src="js/data-meta.js"></script>
+  <script src="js/data-global.js"></script>
+  <script src="js/data-stocks.js"></script>
+  <script src="js/dsa-engine.js"></script>
+  <script src="js/storage-ai.js"></script>
+  <script src="js/live-feed.js"></script>
+  <script src="js/ui-common.js"></script>
+  <script>
+    window.NQ.initCommonUI('index');
+    let stocks = window.NQ.getStocks();
+    window.NQ.autoSaveDailySnapshot(stocks);
+
+    const state = {
+      horizonId: localStorage.getItem('nq_horizon') || 'short',
+      algoId: 'simons',
+      cap: 'All',
+      sector: 'All',
+      driverId: 'All',
+      sortBy: 'score',
+      topK: 12
+    };
+
+    const CAPS = ['All','NIFTY 50','NIFTY 100','Mid Cap','Small Cap'];
+    const SECTORS = ['All','Defence & Aerospace','Medical & Pharma','Oil & Energy','Export-Import & Ports','Metals & Mining','IT & AI','Banking & Finance','Auto & EV','Consumer'];
+
+    // Populate Recommendation Type Dropdown
+    const hzSel = document.getElementById('horizonSelect');
+    Object.values(window.NQ.HORIZONS).forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h.id;
+      opt.textContent = `${h.label}  —  ${h.days}`;
+      hzSel.appendChild(opt);
+    });
+    hzSel.value = state.horizonId;
+
+    // Populate Algos
+    const algoSel = document.getElementById('algoSelect');
+    Object.values(window.NQ.ALGOS).forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = a.id; opt.textContent = a.name + ' (' + a.style + ')';
+      algoSel.appendChild(opt);
+    });
+    algoSel.value = state.algoId;
+
+    function renderControls() {
+      const hz = window.NQ.HORIZONS[state.horizonId];
+      document.getElementById('activeHorizonBadge').textContent = `${hz.label} • ${hz.days}`;
+      document.getElementById('horizonDesc').textContent = hz.desc;
+
+      hzSel.value = state.horizonId;
+
+      document.getElementById('capPills').innerHTML = CAPS.map(c =>
+        `<button class="pill ${c===state.cap?'active':''}" data-cap="${c}">${c}</button>`
+      ).join('');
+
+      document.getElementById('sectorPills').innerHTML = SECTORS.map(s =>
+        `<button class="pill ${s===state.sector?'active':''}" data-sec="${s}">${s}</button>`
+      ).join('');
+
+      document.getElementById('globalDriversGrid').innerHTML = window.NQ.GLOBAL_DRIVERS.map(d => `
+        <div class="driver-card ${state.driverId===d.id?'active-driver':''}" data-driver="${d.id}" style="cursor:pointer">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>${d.symbol} <span class="xs text-muted">${d.price}</span></strong>
+            <span class="badge ${d.trend==='BULLISH'?'badge-green':d.trend==='COOLING'?'badge-blue':'badge-gold'}">${d.chg} ${d.trend}</span>
+          </div>
+          <div class="xs text-muted" style="margin:4px 0">${d.impactNote}</div>
+          <div class="xs"><strong class="text-gold">Impacts India:</strong> ${d.boostSymbols.slice(0,4).join(', ')}</div>
+        </div>
+      `).join('');
+      document.getElementById('btnResetDriver').style.display = state.driverId === 'All' ? 'none' : 'inline-flex';
+    }
+
+    function renderResults() {
+      const { results, scanned, elapsed } = window.NQ.rankStocksDSA(stocks, state);
+      const hz = window.NQ.HORIZONS[state.horizonId];
+      const algo = window.NQ.ALGOS[state.algoId];
+
+      document.getElementById('dsaPerfBadge').textContent = `Scanned ${scanned} Indian stocks in ${elapsed}ms`;
+      document.getElementById('picksHeading').textContent = `Top ${results.length} Indian Picks — ${hz.label}`;
+      document.getElementById('picksSub').textContent = `Holding: ${hz.days} • Algo: ${algo.short}`;
+
+      // Champions (Strictly Indian NSE/BSE)
+      const champDefs = [
+        { label:'OVERALL INDIA #1', cap:'All', sector:'All' },
+        { label:'NIFTY 50 #1', cap:'NIFTY 50', sector:'All' },
+        { label:'MID CAP #1', cap:'Mid Cap', sector:'All' },
+        { label:'SMALL CAP #1', cap:'Small Cap', sector:'All' },
+        { label:'DEFENCE #1', cap:'All', sector:'Defence & Aerospace' },
+        { label:'MEDICAL #1', cap:'All', sector:'Medical & Pharma' },
+        { label:'OIL & ENERGY #1', cap:'All', sector:'Oil & Energy' },
+        { label:'METALS #1', cap:'All', sector:'Metals & Mining' },
+        { label:'EXPORT/PORTS #1', cap:'All', sector:'Export-Import & Ports' },
+        { label:'IT & AI #1', cap:'All', sector:'IT & AI' }
+      ];
+      document.getElementById('championsGrid').innerHTML = champDefs.map(cd => {
+        const top = window.NQ.rankStocksDSA(stocks, { algoId: state.algoId, horizonId: state.horizonId, cap: cd.cap, sector: cd.sector, topK: 1 }).results[0];
+        if (!top) return '';
+        return `<div class="stock-card" data-open="${top.stock.symbol}">
+          <div class="xs text-muted">${cd.label}</div>
+          <div style="font-weight:800;font-size:15px;margin:2px 0">${top.stock.symbol}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="text-green small">Score ${top.score}</span>
+            <span class="small">₹${top.stock.price}</span>
+          </div>
+          <div class="xs text-gold" style="margin-top:4px">${hz.short} • T1 ₹${top.t1}</div>
+        </div>`;
+      }).join('');
+
+      // Main Picks Cards
+      document.getElementById('picksGrid').innerHTML = results.map(p => `
+        <div class="stock-card" data-open="${p.stock.symbol}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+            <div>
+              <div style="font-weight:800;font-size:16px">${p.stock.symbol} <span class="xs text-muted">₹${p.stock.price}</span></div>
+              <div class="xs text-muted">${p.stock.name} • ${p.stock.cap}</div>
+            </div>
+            <span class="badge ${p.verdictCls}">${p.verdict} (${p.score})</span>
+          </div>
+
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+            <span class="badge badge-gold">${p.horizon.short}</span>
+            ${p.stock.isLive ? '<span class="badge badge-green">LIVE ' + (p.stock.liveExchange||'NSE') + '</span>' : '<span class="badge badge-gold">OFFLINE</span>'}
+            <span class="badge badge-blue">${p.stock.pattern}</span>
+            ${p.globalInfo.matched.length ? `<span class="badge ${p.globalInfo.matched[0].effect==='TAILWIND'?'badge-green':'badge-red'}">${p.globalInfo.matched[0].driver.symbol} ${p.globalInfo.matched[0].effect}</span>` : ''}
+          </div>
+
+          <div class="levels-grid">
+            <div class="level-box"><div class="xs text-muted">ENTRY ZONE</div><strong>₹${p.entryLow}–₹${p.entryHigh}</strong></div>
+            <div class="level-box"><div class="xs text-muted">STOP LOSS (-${p.slPct}%)</div><strong class="text-red">₹${p.sl}</strong></div>
+            <div class="level-box"><div class="xs text-muted">TARGET 1 (+${p.t1Pct}%)</div><strong class="text-green">₹${p.t1}</strong></div>
+            <div class="level-box"><div class="xs text-muted">TARGET 2 (+${p.t2Pct}%)</div><strong class="text-green">₹${p.t2}</strong></div>
+          </div>
+
+          <div class="xs text-muted" style="margin-top:8px">Hold: <strong>${p.horizon.days}</strong> • R:R 1:${p.rr} • Q-Growth +${p.stock.qGrowth}%</div>
+        </div>
+      `).join('') || '<div class="text-muted small">No stocks matched this exact filter combination.</div>';
+    }
+
+    function updateAll() { renderControls(); renderResults(); }
+
+    hzSel.addEventListener('change', () => {
+      state.horizonId = hzSel.value;
+      localStorage.setItem('nq_horizon', state.horizonId);
+      state.algoId = window.NQ.HORIZONS[state.horizonId].defaultAlgo;
+      algoSel.value = state.algoId;
+      updateAll();
+    });
+    document.getElementById('capPills').addEventListener('click', e => {
+      const btn = e.target.closest('[data-cap]');
+      if (btn) { state.cap = btn.getAttribute('data-cap'); updateAll(); }
+    });
+    document.getElementById('sectorPills').addEventListener('click', e => {
+      const btn = e.target.closest('[data-sec]');
+      if (btn) { state.sector = btn.getAttribute('data-sec'); updateAll(); }
+    });
+    document.getElementById('globalDriversGrid').addEventListener('click', e => {
+      const card = e.target.closest('[data-driver]');
+      if (card) {
+        const id = card.getAttribute('data-driver');
+        state.driverId = state.driverId === id ? 'All' : id;
+        updateAll();
+      }
+    });
+    document.getElementById('btnResetDriver').addEventListener('click', () => { state.driverId = 'All'; updateAll(); });
+    algoSel.addEventListener('change', () => { state.algoId = algoSel.value; renderResults(); });
+    document.getElementById('sortSelect').addEventListener('change', e => { state.sortBy = e.target.value; renderResults(); });
+    document.getElementById('topKSelect').addEventListener('change', e => { state.topK = +e.target.value; renderResults(); });
+
+    document.addEventListener('click', e => {
+      const card = e.target.closest('[data-open]');
+      if (card) {
+        const sym = card.getAttribute('data-open');
+        window.NQ.addRecentSearch(sym);
+        window.location.href = `analyzer.html?symbol=${encodeURIComponent(sym)}&horizon=${state.horizonId}&algo=${state.algoId}`;
+      }
+    });
+
+    document.getElementById('csvUpload').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const count = window.NQ.importCsvText(reader.result);
+        stocks = window.NQ.getStocks();
+        alert(`Imported ${count} NSE/BSE stocks locally! Total universe: ${stocks.length} stocks.`);
+        updateAll();
+      };
+      reader.readAsText(file);
+    });
+
+    async function syncLiveTopPicks() {
+      const btn = document.getElementById('btnRefreshIndexLive');
+      btn.textContent = 'Syncing Live...';
+      const topSyms = window.NQ.rankStocksDSA(stocks, { ...state, topK: 20 }).results.map(r => r.stock.symbol);
+      const quotes = await window.NQ.fetchBatchQuotes(topSyms);
+      if (quotes && Object.keys(quotes).length) {
+        stocks.forEach(s => { if (quotes[s.symbol]) window.NQ.applyLiveQuoteToStock(s, quotes[s.symbol]); });
+        btn.textContent = 'Live Synced (' + Object.keys(quotes).length + ')';
+        updateAll();
+      } else {
+        btn.textContent = 'Offline Snapshot';
+      }
+    }
+    document.getElementById('btnRefreshIndexLive').addEventListener('click', syncLiveTopPicks);
+    updateAll();
+    syncLiveTopPicks();
+  </script>
+</body>
+</html>

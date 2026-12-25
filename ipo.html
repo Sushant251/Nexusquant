@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexusQuant — IPO Intelligence</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app-shell"></div>
+  <main class="container">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Upcoming & Active Indian IPO Strategy</div>
+        <span class="badge badge-gold">Listing Gain vs Long-Term Hold</span>
+      </div>
+      <div class="grid-2" id="ipoGrid"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Recently Listed IPOs (Post-Listing Action)</div>
+        <span class="badge badge-blue">Hold / Book Profit / Stop Loss</span>
+      </div>
+      <div class="grid-2" id="recentIpoGrid"></div>
+    </section>
+  </main>
+  <script src="js/data-meta.js"></script>
+  <script src="js/data-global.js"></script>
+  <script src="js/data-stocks.js"></script>
+  <script src="js/dsa-engine.js"></script>
+  <script src="js/storage-ai.js"></script>
+  <script src="js/ui-common.js"></script>
+  <script>
+    window.NQ.initCommonUI('ipo');
+    document.getElementById('ipoGrid').innerHTML = window.NQ.IPOS.map(i => `
+      <div class="stock-card" style="cursor:default">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div><strong>${i.name}</strong><div class="xs text-muted">${i.sector}</div></div>
+          <span class="badge ${i.verdict.includes('APPLY')?'badge-green':i.verdict.includes('AVOID')?'badge-red':'badge-gold'}">${i.verdict}</span>
+        </div>
+        <div class="pill-row" style="margin-top:10px">
+          <span class="badge badge-blue">Band: ${i.priceBand}</span>
+          <span class="badge badge-gold">GMP: ${i.gmp}</span>
+          <span class="badge badge-gold">${i.sub}</span>
+        </div>
+        <p class="small text-muted" style="margin-top:8px">${i.plan}</p>
+      </div>
+    `).join('');
+
+    document.getElementById('recentIpoGrid').innerHTML = (window.NQ.RECENT_IPOS || []).map(r => `
+      <div class="stock-card" style="cursor:default">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div><strong>${r.name}</strong><div class="xs text-muted">${r.sector}</div></div>
+          <span class="badge ${r.gainPct.startsWith('+')?'badge-green':'badge-red'}">${r.verdict}</span>
+        </div>
+        <div class="pill-row" style="margin-top:10px">
+          <span class="badge badge-blue">Issue: ₹${r.issuePrice}</span>
+          <span class="badge badge-gold">CMP: ₹${r.cmp} (${r.gainPct})</span>
+          <span class="badge badge-red">SL: ₹${r.sl}</span>
+        </div>
+        <p class="small text-muted" style="margin-top:8px">${r.plan}</p>
+      </div>
+    `).join('');
+  </script>
+</body>
+</html>

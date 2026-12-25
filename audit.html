@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexusQuant — AI Audit & Self-Learning Log</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app-shell"></div>
+  <main class="container">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">All-Horizon Self-Learning Audit Journal</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-gold xs" id="btnCopyForAI">Copy Date Data for AI</button>
+          <button class="btn-ghost xs" id="btnExportCsv">Export CSV</button>
+          <button class="btn-ghost xs" id="btnExportJson">Export JSON</button>
+          <label class="btn-ghost xs" style="cursor:pointer">Import JSON<input type="file" id="importJsonFile" accept=".json" style="display:none"></label>
+          <button class="btn-ghost xs" id="btnRunAIAudit">Run AI Cross-Verify</button>
+        </div>
+      </div>
+
+      <div class="grid-4" id="learningStatsGrid" style="margin-bottom:14px"></div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <label class="xs text-muted">SELECT DATE:</label>
+        <input type="date" id="auditDate" class="text-input">
+        <select id="auditHorizonFilter" class="select-input">
+          <option value="All">All Horizons</option>
+        </select>
+      </div>
+      <div class="pill-row" id="savedDatesPills"></div>
+
+      <div class="table-wrap" id="auditTableBox"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Self-Learning Win-Rate Breakdown</div>
+        <span class="xs text-muted">Updates automatically when you grade outcomes</span>
+      </div>
+      <div class="grid-3" id="learningBreakdownGrid"></div>
+    </section>
+
+    <section class="card" id="aiAuditBox" style="display:none">
+      <div class="card-head"><div class="card-title">AI Cross-Verification Report</div></div>
+      <div id="aiAuditOutput" class="small" style="white-space:pre-line"></div>
+    </section>
+  </main>
+  <script src="js/data-meta.js"></script>
+  <script src="js/data-global.js"></script>
+  <script src="js/data-stocks.js"></script>
+  <script src="js/dsa-engine.js"></script>
+  <script src="js/storage-ai.js"></script>
+  <script src="js/ui-common.js"></script>
+  <script>
+    window.NQ.initCommonUI('audit');
+    window.NQ.autoSaveDailySnapshot(window.NQ.getStocks());
+
+    const hzSel = document.getElementById('auditHorizonFilter');
+    Object.values(window.NQ.HORIZONS).forEach(h => {
+      const o = document.createElement('option'); o.value = h.id; o.textContent = h.label; hzSel.appendChild(o);
+    });
+    const dateInp = document.getElementById('auditDate');
+    dateInp.value = window.NQ.todayISO();
+
+    function renderBucket(title, map) {
+      const keys = Object.keys(map);
+      if (!keys.length) return `<div class="driver-card"><strong class="small">${title}</strong><div class="xs text-muted" style="margin-top:6px">Grade calls above to unlock stats.</div></div>`;
+      return `<div class="driver-card"><strong class="small">${title}</strong>${keys.map(k => {
+        const b = map[k];
+        const pct = Math.round((b.wins / b.total) * 100);
+        return `<div style="display:flex;justify-content:space-between;margin-top:6px" class="xs"><span>${k}</span><strong class="${pct>=60?'text-green':pct<=40?'text-red':'text-gold'}">${b.wins}/${b.total} (${pct}%)</strong></div>`;
+      }).join('')}</div>`;
+    }
+
+    function renderAudit() {
+      const log = window.NQ.getAuditLog();
+      const stats = window.NQ.getLearningStats();
+      document.getElementById('learningStatsGrid').innerHTML = `
+        <div class="level-box"><div class="xs text-muted">TOTAL LOGGED CALLS</div><strong>${stats.total}</strong></div>
+        <div class="level-box"><div class="xs text-muted">GRADED OUTCOMES</div><strong>${stats.closed}</strong></div>
+        <div class="level-box"><div class="xs text-muted">REAL WIN RATE</div><strong class="text-green">${stats.winRate===null?'Pending':stats.winRate+'%'}</strong></div>
+        <div class="level-box"><div class="xs text-muted">SELF-LEARNING</div><strong class="text-gold">${stats.closed>=2?'ACTIVE':'Grade 2+ calls'}</strong></div>
+      `;
+
+      document.getElementById('learningBreakdownGrid').innerHTML =
+        renderBucket('By Horizon', stats.byHorizon) +
+        renderBucket('By Algorithm', stats.byAlgo) +
+        renderBucket('By Pattern', stats.byPattern);
+
+      const dates = Object.keys(log).sort().reverse();
+      document.getElementById('savedDatesPills').innerHTML = dates.map(d =>
+        `<button class="pill ${d===dateInp.value?'active':''}" data-date="${d}">${d} (${log[d].length})</button>`
+      ).join('');
+
+      const rows = (log[dateInp.value] || []).filter(r => hzSel.value === 'All' || r.horizonId === hzSel.value);
+      if (!rows.length) {
+        document.getElementById('auditTableBox').innerHTML = `<div class="small text-muted">No recommendations logged for ${dateInp.value} in this horizon.</div>`;
+        return;
+      }
+
+      document.getElementById('auditTableBox').innerHTML = `
+        <table>
+          <thead><tr><th>Stock</th><th>Horizon</th><th>Algo / Pattern</th><th>Entry / SL / T1</th><th>Status</th><th>Grade Outcome</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `<tr>
+              <td><strong>${r.symbol}</strong><div class="xs text-muted">${r.source}</div></td>
+              <td><span class="badge badge-gold">${r.horizonLabel}</span><div class="xs text-muted">${r.days}</div></td>
+              <td>${r.algoName}<div class="xs text-muted">${r.pattern}</div></td>
+              <td>₹${r.entry} / <span class="text-red">₹${r.sl}</span> / <span class="text-green">₹${r.t1}</span></td>
+              <td><span class="badge ${r.status.includes('T')?'badge-green':r.status==='HIT_SL'?'badge-red':'badge-blue'}">${r.status}${r.pnlPct!==null?' ('+r.pnlPct+'%)':''}</span></td>
+              <td style="white-space:nowrap">
+                <button class="pill" data-grade="HIT_T1" data-id="${r.id}">T1</button>
+                <button class="pill" data-grade="HIT_T2" data-id="${r.id}">T2</button>
+                <button class="pill" data-grade="HIT_SL" data-id="${r.id}">SL</button>
+                <input type="number" class="text-input" placeholder="Exit ₹" data-exit-for="${r.id}" style="width:72px;padding:4px 6px;font-size:11px">
+                <button class="pill" data-grade="CUSTOM" data-id="${r.id}">Save</button>
+              </td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    document.getElementById('savedDatesPills').addEventListener('click', e => {
+      const b = e.target.closest('[data-date]');
+      if (b) { dateInp.value = b.getAttribute('data-date'); renderAudit(); }
+    });
+    dateInp.addEventListener('change', renderAudit);
+    hzSel.addEventListener('change', renderAudit);
+    document.getElementById('auditTableBox').addEventListener('click', e => {
+      const b = e.target.closest('[data-grade]');
+      if (!b) return;
+      const g = b.getAttribute('data-grade');
+      const id = b.getAttribute('data-id');
+      if (g === 'CUSTOM') {
+        const inp = document.querySelector(`[data-exit-for="${id}"]`);
+        const val = inp ? parseFloat(inp.value) : NaN;
+        if (!val) return alert('Enter a custom exit price first.');
+        window.NQ.gradeEntry(dateInp.value, id, 'CLOSED', val);
+      } else {
+        window.NQ.gradeEntry(dateInp.value, id, g);
+      }
+      renderAudit();
+    });
+
+    document.getElementById('btnCopyForAI').addEventListener('click', () => {
+      const rows = (window.NQ.getAuditLog()[dateInp.value] || []);
+      const txt = `Audit my NexusQuant stock recommendations for ${dateInp.value}:\n` + JSON.stringify(rows, null, 2);
+      navigator.clipboard?.writeText(txt);
+      alert('Copied! Paste this directly into Gemini or any AI chat to audit performance.');
+    });
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const blob = new Blob([window.NQ.exportAuditCSV()], { type:'text/csv' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `nexusquant-audit-${dateInp.value}.csv`; a.click();
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(window.NQ.getAuditLog(), null, 2)], { type:'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `nexusquant-audit-${dateInp.value}.json`; a.click();
+    });
+
+    document.getElementById('importJsonFile').addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const added = window.NQ.importAuditJSON(reader.result);
+          alert(`Imported ${added} audit entries successfully.`);
+          renderAudit();
+        } catch (err) { alert('Import error: ' + err.message); }
+      };
+      reader.readAsText(f);
+    });
+
+    document.getElementById('btnRunAIAudit').addEventListener('click', async () => {
+      const box = document.getElementById('aiAuditBox');
+      box.style.display = 'block';
+      document.getElementById('aiAuditOutput').textContent = 'Running AI cross-verification across all saved dates...';
+      const rows = window.NQ.getAuditLog()[dateInp.value] || [];
+      const ans = await window.NQ.askAI('Cross-verify these calls, point out weak patterns/horizons, and suggest improvements.', JSON.stringify(rows));
+      document.getElementById('aiAuditOutput').textContent = ans;
+    });
+
+    renderAudit();
+  </script>
+</body>
+</html>

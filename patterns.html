@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexusQuant — 34 Chart & Candlestick Patterns</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app-shell"></div>
+  <main class="container">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Complete 34-Pattern Visual Library (Plain English)</div>
+        <input id="patSearch" class="text-input" placeholder="Filter patterns...">
+      </div>
+      <div class="pill-row" id="patFilterPills">
+        <button class="pill active" data-pf="All">All (34)</button>
+        <button class="pill" data-pf="Chart">Chart Patterns (20)</button>
+        <button class="pill" data-pf="Candlestick">Candlesticks (14)</button>
+        <button class="pill" data-pf="Bullish">Bullish</button>
+        <button class="pill" data-pf="Bearish">Bearish</button>
+      </div>
+      <div class="grid-3" id="patGrid"></div>
+    </section>
+  </main>
+  <script src="js/data-meta.js"></script>
+  <script src="js/data-global.js"></script>
+  <script src="js/data-stocks.js"></script>
+  <script src="js/dsa-engine.js"></script>
+  <script src="js/storage-ai.js"></script>
+  <script src="js/ui-common.js"></script>
+  <script>
+    window.NQ.initCommonUI('patterns');
+    let filter = 'All';
+    function svgIcon(bias) {
+      const col = bias==='Bullish' ? '#22c55e' : bias==='Bearish' ? '#ef4444' : '#eab308';
+      const path = bias==='Bullish' ? 'M8 38 L24 26 L36 32 L54 12 L72 8' : bias==='Bearish' ? 'M8 10 L24 22 L38 16 L54 34 L72 40' : 'M8 24 L26 14 L44 34 L62 18 L72 24';
+      return `<svg width="80" height="44" viewBox="0 0 80 44" style="background:var(--bg-card);border-radius:8px;border:1px solid var(--border)"><path d="${path}" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+    function renderPats() {
+      const q = document.getElementById('patSearch').value.trim().toLowerCase();
+      const list = window.NQ.PATTERNS.filter(p => {
+        if (filter==='Chart' && p.type!=='Chart') return false;
+        if (filter==='Candlestick' && p.type!=='Candlestick') return false;
+        if (filter==='Bullish' && p.bias!=='Bullish') return false;
+        if (filter==='Bearish' && p.bias!=='Bearish') return false;
+        if (q && !p.name.toLowerCase().includes(q) && !p.desc.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById('patGrid').innerHTML = list.map(p => `
+        <div class="stock-card" style="cursor:default">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <div>
+              <strong>${p.name}</strong>
+              <div class="xs text-muted">${p.type} • Win Rate ${p.win}</div>
+            </div>
+            ${svgIcon(p.bias)}
+          </div>
+          <span class="badge ${p.bias==='Bullish'?'badge-green':p.bias==='Bearish'?'badge-red':'badge-gold'}">${p.bias}</span>
+          <p class="xs text-muted" style="margin:8px 0">${p.desc}</p>
+          <div class="xs"><strong class="text-gold">Rule:</strong> ${p.rule}</div>
+        </div>
+      `).join('');
+    }
+    document.getElementById('patFilterPills').addEventListener('click', e => {
+      const b = e.target.closest('[data-pf]');
+      if (!b) return;
+      filter = b.getAttribute('data-pf');
+      document.querySelectorAll('#patFilterPills .pill').forEach(x => x.classList.toggle('active', x===b));
+      renderPats();
+    });
+    document.getElementById('patSearch').addEventListener('input', renderPats);
+    renderPats();
+  </script>
+</body>
+</html>

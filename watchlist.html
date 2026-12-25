@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexusQuant — My Watchlist</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app-shell"></div>
+  <main class="container">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">My Saved Watchlist (Local)</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="wlHorizon" class="select-input"></select>
+          <a href="index.html" class="btn-ghost xs" style="text-decoration:none">+ Browse Daily Picks</a>
+        </div>
+      </div>
+      <div class="grid-3" id="wlGrid"></div>
+    </section>
+  </main>
+  <script src="js/data-meta.js"></script>
+  <script src="js/data-global.js"></script>
+  <script src="js/data-stocks.js"></script>
+  <script src="js/dsa-engine.js"></script>
+  <script src="js/storage-ai.js"></script>
+  <script src="js/live-feed.js"></script>
+  <script src="js/ui-common.js"></script>
+  <script>
+    window.NQ.initCommonUI('watchlist');
+    const stocks = window.NQ.getStocks();
+    const hzSel = document.getElementById('wlHorizon');
+    Object.values(window.NQ.HORIZONS).forEach(h => {
+      const o = document.createElement('option'); o.value = h.id; o.textContent = h.label; hzSel.appendChild(o);
+    });
+    hzSel.value = localStorage.getItem('nq_horizon') || 'short';
+
+    function renderWL() {
+      const syms = window.NQ.getWatchlist();
+      const grid = document.getElementById('wlGrid');
+      if (!syms.length) {
+        grid.innerHTML = `<div class="small text-muted">Your Watchlist is empty. Open any stock in <strong>Deep Analyzer</strong> and click <strong>+ Add Watchlist</strong> to track it here.</div>`;
+        return;
+      }
+      const hzId = hzSel.value;
+      const algoId = window.NQ.HORIZONS[hzId].defaultAlgo;
+      grid.innerHTML = syms.map(sym => {
+        const s = stocks.find(x => x.symbol === sym) || {
+          symbol: sym, name: sym + ' (Custom)', price: 500, cap: 'Custom', sector: 'NSE/BSE',
+          pe: 25, roe: 16, rsi: 56, volX: 1.4, pattern: 'Ascending Triangle', candle: 'Bullish Engulfing', qGrowth: 15
+        };
+        const p = window.NQ.computeTradePlan(s, algoId, hzId);
+        return `<div class="stock-card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+            <div data-open="${s.symbol}" style="cursor:pointer">
+              <div style="font-weight:800;font-size:16px">${s.symbol} <span class="xs text-muted">₹${s.price}</span></div>
+              <div class="xs text-muted">${s.name} • ${s.cap}</div>
+            </div>
+            <button class="btn-ghost xs" data-remove="${s.symbol}">Remove</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+            <span class="badge ${p.verdictCls}">${p.verdict} (${p.score})</span>
+            <span class="badge badge-gold">${p.horizon.short}</span>
+          </div>
+          <div class="levels-grid" data-open="${s.symbol}" style="cursor:pointer">
+            <div class="level-box"><div class="xs text-muted">ENTRY</div><strong>₹${p.entryLow}–₹${p.entryHigh}</strong></div>
+            <div class="level-box"><div class="xs text-muted">STOP LOSS</div><strong class="text-red">₹${p.sl}</strong></div>
+            <div class="level-box"><div class="xs text-muted">TARGET 1</div><strong class="text-green">₹${p.t1}</strong></div>
+            <div class="level-box"><div class="xs text-muted">TARGET 2</div><strong class="text-green">₹${p.t2}</strong></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    hzSel.addEventListener('change', renderWL);
+    document.getElementById('wlGrid').addEventListener('click', e => {
+      const rem = e.target.closest('[data-remove]');
+      if (rem) { window.NQ.toggleWatchlist(rem.getAttribute('data-remove')); renderWL(); return; }
+      const op = e.target.closest('[data-open]');
+      if (op) window.location.href = `analyzer.html?symbol=${encodeURIComponent(op.getAttribute('data-open'))}&horizon=${hzSel.value}`;
+    });
+    async function syncWatchlistLive() {
+      const syms = window.NQ.getWatchlist();
+      if (!syms.length) return;
+      const quotes = await window.NQ.fetchBatchQuotes(syms);
+      if (quotes) {
+        stocks.forEach(s => { if (quotes[s.symbol]) window.NQ.applyLiveQuoteToStock(s, quotes[s.symbol]); });
+        renderWL();
+      }
+    }
+    renderWL();
+    syncWatchlistLive();
+  </script>
+</body>
+</html>

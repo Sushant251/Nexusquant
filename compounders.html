@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexusQuant — Long-Term Wealth Compounders</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app-shell"></div>
+  <main class="container">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">Long-Term Wealth Compounders (1–5+ Years) <button class="info-btn" data-guide="pe_roe">i</button></div>
+        <span class="badge badge-gold">Buffett Value & Moat Screener</span>
+      </div>
+      <div class="pill-row" id="moatPills">
+        <button class="pill active" data-moat="All">All Compounders</button>
+        <button class="pill" data-moat="Wide Moat">Wide Moat</button>
+        <button class="pill" data-moat="Strong Moat">Strong Moat</button>
+      </div>
+      <div class="table-wrap" id="compTableBox"></div>
+    </section>
+  </main>
+  <script src="js/data-meta.js"></script>
+  <script src="js/data-global.js"></script>
+  <script src="js/data-stocks.js"></script>
+  <script src="js/dsa-engine.js"></script>
+  <script src="js/storage-ai.js"></script>
+  <script src="js/ui-common.js"></script>
+  <script>
+    window.NQ.initCommonUI('compounders');
+    const stocks = window.NQ.getStocks();
+    let moatFilter = 'All';
+
+    function renderComp() {
+      const ranked = window.NQ.rankStocksDSA(stocks, { algoId: 'buffett', horizonId: 'long', topK: 30 }).results
+        .filter(p => moatFilter === 'All' || p.stock.moat === moatFilter);
+
+      document.getElementById('compTableBox').innerHTML = `
+        <table>
+          <thead><tr><th>Stock</th><th>Moat</th><th>ROE / P/E</th><th>Est. 3Y CAGR</th><th>D/E</th><th>1Y+ Target 1</th><th>Action</th></tr></thead>
+          <tbody>
+            ${ranked.map(p => `<tr>
+              <td><strong>${p.stock.symbol}</strong><div class="xs text-muted">${p.stock.name} • ₹${p.stock.price}</div></td>
+              <td><span class="badge ${p.stock.moat==='Wide Moat'?'badge-green':'badge-gold'}">${p.stock.moat}</span></td>
+              <td><strong>${p.stock.roe}%</strong> / ${p.stock.pe}x</td>
+              <td class="text-green"><strong>+${p.stock.cagr3y}%</strong></td>
+              <td>${p.stock.deRatio}</td>
+              <td class="text-green"><strong>₹${p.t1}</strong> (+${p.t1Pct}%)</td>
+              <td><a href="analyzer.html?symbol=${p.stock.symbol}&horizon=long&algo=buffett" class="btn-gold xs" style="text-decoration:none">Analyze</a></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    document.getElementById('moatPills').addEventListener('click', e => {
+      const b = e.target.closest('[data-moat]');
+      if (!b) return;
+      moatFilter = b.getAttribute('data-moat');
+      document.querySelectorAll('#moatPills .pill').forEach(x => x.classList.toggle('active', x === b));
+      renderComp();
+    });
+    renderComp();
+  </script>
+</body>
+</html>
